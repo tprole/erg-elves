@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Erg Elves</title>
+<meta name="description" content="A Christmas-themed erg training tracker with points, a calendar and a shared leaderboard.">
+<meta name="theme-color" content="#0F3A2E">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Erg Elves">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<header class="hero" id="hero">
+  <div class="snow" id="snow" aria-hidden="true"></div>
+  <i class="tree" style="right:-8px;width:92px;height:128px" aria-hidden="true"></i>
+  <i class="tree" style="right:62px;width:60px;height:86px" aria-hidden="true"></i>
+  <i class="tree" style="right:112px;width:40px;height:58px" aria-hidden="true"></i>
+  <div class="wrap hero-in">
+    <h1>Erg Elves</h1>
+    <p class="tag">Winter training, together.</p>
+    <div class="hchips">
+      <span class="hchip" id="sleeps" hidden></span>
+      <span class="hchip" id="sync" hidden><b class="pulse"></b><span id="syncTxt">Connecting</span></span>
+    </div>
+  </div>
+</header>
+
+<section class="wrap" id="auth" hidden>
+  <form class="card authcard" id="authForm">
+    <h2 id="authTitle">Welcome back</h2>
+    <p class="muted" id="authLead">Log in to see the race.</p>
+    <div class="field su" hidden><label for="aName">Your name</label><input id="aName" type="text" maxlength="20" autocomplete="off" placeholder="Name on the track"></div>
+    <div class="row su" id="aSugg" hidden></div>
+    <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" maxlength="120" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+    <div class="field"><label for="aPass">Password</label><input id="aPass" type="password" minlength="6" maxlength="200" autocomplete="current-password" required></div>
+    <div class="field su" hidden><label for="aCode">Team code</label><input id="aCode" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <div class="field su" hidden><span class="lbl" id="aColLbl">Bauble colour</span><div class="swatches" id="aSwatches" role="radiogroup" aria-labelledby="aColLbl"></div></div>
+    <p class="err" id="aErr" role="alert" hidden></p>
+    <button class="btn primary wide" id="aGo" type="submit">Log in</button>
+    <button type="button" class="link center" id="aForgot" data-act="forgot">Forgot password?</button>
+    <button type="button" class="link center" id="aSwitch" data-act="auth-switch">New here? Join the team</button>
+  </form>
+</section>
+
+<main class="wrap" id="view" hidden></main>
+
+<nav class="nav" aria-label="Sections" hidden>
+  <div class="nav-in">
+    <button type="button" data-act="tab" data-tab="board">Race</button>
+    <button type="button" data-act="tab" data-tab="cal">Calendar</button>
+    <button type="button" data-act="tab" data-tab="plan">Plan</button>
+    <button type="button" class="logbtn" data-act="log">+ Log</button>
+  </div>
+</nav>
+
+<div class="scrim" id="logSheet" hidden>
+  <form class="sheet" id="logForm" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+    <div class="sheet-head"><h2 id="logTitle">Log a workout</h2><button type="button" class="x" data-act="close" aria-label="Close">&times;</button></div>
+    <fieldset><legend class="sr">Workout type</legend><div class="types" id="logTypes"></div></fieldset>
+    <div class="field">
+      <label for="logDate">Day</label>
+      <div class="row">
+        <button type="button" class="pill" data-act="date-today">Today</button>
+        <button type="button" class="pill" data-act="date-yest">Yesterday</button>
+        <input id="logDate" type="date">
+      </div>
+    </div>
+    <div class="field"><label for="logNote">Note (optional)</label><input id="logNote" type="text" maxlength="120" autocomplete="off" placeholder="6 × 1000 m, average 1:52"></div>
+    <button class="btn primary wide" id="logSave" type="submit">Light it up</button>
+  </form>
+</div>
+
+<div class="scrim" id="profSheet" hidden>
+  <form class="sheet" id="profForm" role="dialog" aria-modal="true" aria-labelledby="profTitle">
+    <div class="sheet-head"><h2 id="profTitle">Edit your elf</h2><button type="button" class="x" data-act="close" aria-label="Close">&times;</button></div>
+    <div class="field"><label for="profName">Your name</label><input id="profName" type="text" maxlength="20" autocomplete="off" placeholder="Name"></div>
+    <div class="field"><span class="lbl" id="colLbl">Bauble colour</span><div class="swatches" id="swatches" role="radiogroup" aria-labelledby="colLbl"></div></div>
+    <div class="row"><button class="btn primary" type="submit">Save</button><button type="button" class="btn ghost" data-act="close">Cancel</button></div>
+    <details class="acct">
+      <summary>Account</summary>
+      <div class="acct-in">
+        <p class="small muted" id="acctUser"></p>
+        <div class="field"><label for="pwCur">Current password</label><input id="pwCur" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="pwNew">New password (8 or more characters)</label><input id="pwNew" type="password" minlength="8" autocomplete="new-password"></div>
+        <button type="button" class="btn ghost" id="pwBtn">Change password</button>
+        <button type="button" class="btn ghost" data-act="backup">Download a backup</button>
+        <button type="button" class="btn ghost" data-act="logout">Log out</button>
+      </div>
+    </details>
+  </form>
+</div>
+
+<div class="scrim" id="daySheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dayTitle">
+    <div class="sheet-head"><h2 id="dayTitle"></h2><button type="button" class="x" data-act="close" aria-label="Close">&times;</button></div>
+    <div id="dayBody"></div>
+    <button class="btn primary wide" id="dayLog" type="button" data-act="log-day" hidden>Log a workout for this day</button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="burst" aria-hidden="true"></div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
