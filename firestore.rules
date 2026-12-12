@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function goodName(d) { return d.name is string && d.name.size() > 0 && d.name.size() <= 20; }
+    function goodColor(d) { return d.color in ['berry', 'pine', 'gold', 'ice', 'plum', 'tangerine']; }
+
+    // The team code lives in config/team as { code: "ABC123" }. Members can read it, nobody can write it from the app.
+    match /config/{doc} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+
+    // One profile per person. Joining needs the right team code.
+    match /users/{uid} {
+      allow read: if isMember();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'color', 'created', 'joinCode'])
+        && goodName(request.resource.data)
+        && goodColor(request.resource.data)
+        && request.resource.data.created == request.time
+        && request.resource.data.joinCode == get(/databases/$(database)/documents/config/team).data.code;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'color'])
+        && goodName(request.resource.data)
+        && goodColor(request.resource.data);
+      allow delete: if false;
+    }
+
+    // One document per logged workout. Everyone on the team reads them, only the owner adds or removes theirs.
+    match /logs/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['uid', 'date', 'type', 'note', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.type in ['hard', 'ut1', 'str', 'ut2']
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$')
+        && request.resource.data.note is string && request.resource.data.note.size() <= 120
+        && request.resource.data.at is string && request.resource.data.at.size() <= 40;
+      allow update: if false;
+      allow delete: if isMember() && resource.data.uid == request.auth.uid;
+    }
+  }
+}
