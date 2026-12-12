@@ -111,7 +111,7 @@ var CONFIGURED=!/PASTE_/.test(String(firebaseConfig.apiKey)+String(firebaseConfi
 var app=null,auth=null,db=null;
 var S={uid:null,email:'',invite:'',users:new Map(),logs:[],members:new Map(),usersReady:false,logsReady:false,cache:false,status:'connecting',
   tab:'board',cal:{y:new Date().getFullYear(),m:new Date().getMonth()},filter:'all',
-  pickColor:'berry',dayDate:null,confirmRm:null,logType:'hard',lastFocus:null,authMode:'login',signingUp:false,unsubs:[]};
+  pickColor:'berry',dayDate:null,confirmRm:null,logType:'hard',lastFocus:null,authMode:'login',signingUp:false,unsubs:[],shown:{},pending:{},settleT:null};
 
 function cmpLog(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.at<b.at?-1:a.at>b.at?1:0)}
 function cleanLog(d){
@@ -198,25 +198,45 @@ function weekCard(m){
     '<button type="button" class="btn primary" data-act="log">Log a workout</button></section>';
 }
 
+function sleigh(ck){
+  var c=COLORS[has(COLORS,ck)?ck:'berry'],tun=ck==='pine'?'#C0273B':'#2A7D5B',col=c.fill;
+  return '<svg class="sleigh" width="62" height="47" viewBox="0 -4 66 50" aria-hidden="true">'+
+    '<path d="M9 28Q6 15 16 13Q26 15 23 28Z" fill="#B9824A"/>'+
+    '<path d="M12 15Q16 19 20 15" fill="none" stroke="#E3A112" stroke-width="2" stroke-linecap="round"/>'+
+    '<rect x="14" y="8" width="7" height="6" rx="1" fill="#E3A112"/><path d="M17.5 8v6" stroke="#C0273B" stroke-width="1.6"/>'+
+    '<rect x="31" y="19" width="14" height="11" rx="4" fill="'+tun+'"/>'+
+    '<path d="M43 23Q48 24 50.5 20" fill="none" stroke="'+tun+'" stroke-width="3" stroke-linecap="round"/>'+
+    '<circle cx="38" cy="14" r="5.6" fill="#F2C9A0"/>'+
+    '<path d="M32.8 13.5L28 10.5L33.2 17.5Z" fill="#F2C9A0"/>'+
+    '<circle cx="40.4" cy="13.4" r="0.9" fill="#3A2A20"/>'+
+    '<path d="M38.8 16.4Q40.6 18 42.2 16" fill="none" stroke="#3A2A20" stroke-width="0.9" stroke-linecap="round"/>'+
+    '<path d="M32.6 12.5L43.4 11.2L27 -1Z" fill="'+col+'"/>'+
+    '<rect x="32" y="10.4" width="12" height="3" rx="1.5" fill="#fff" transform="rotate(-5 38 12)"/>'+
+    '<circle cx="27" cy="-1" r="2.4" fill="#fff"/>'+
+    '<path d="M7 27H59Q59 38 49 38H17Q7 38 7 27Z" fill="'+col+'"/>'+
+    '<path d="M59 27Q65 25 64 19" fill="none" stroke="'+col+'" stroke-width="3.2" stroke-linecap="round"/>'+
+    '<path d="M7 27Q3 26 4 20" fill="none" stroke="'+col+'" stroke-width="3.2" stroke-linecap="round"/>'+
+    '<path d="M11 31.5H55" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity=".75"/>'+
+    '<path d="M19 38V42M47 38V42" stroke="#C99A2E" stroke-width="2.4" stroke-linecap="round"/>'+
+    '<path d="M4 43H57Q65 43 64 35" fill="none" stroke="#C99A2E" stroke-width="3" stroke-linecap="round"/></svg>';
+}
 function racer(r,max,leadId){
   var m=r.m,c=COLORS[m.color],pct=Math.max(0,Math.min(100,r.st.pts/max*100));
   var mine=r.id===S.uid;
   var ticks=MILES.filter(function(x){return x[0]<max}).map(function(x){return '<i class="tick" style="left:'+(x[0]/max*100)+'%"></i>'}).join('');
-  var bulbs='',logs=m.logs,shown=logs.slice(-48);
-  if(!logs.length){for(var k=0;k<6;k++)bulbs+='<span class="bulb off"><i></i></span>'}
-  else{
-    if(logs.length>shown.length)bulbs+='<span class="small muted" style="padding:5px 8px 0 0;font-weight:700">+'+(logs.length-shown.length)+'</span>';
-    bulbs+=shown.map(function(l){return '<span class="bulb'+(l.type==='hard'?' big':'')+'" style="'+tv(l.type)+'" title="'+esc(fmt(l.date,{weekday:'short',day:'numeric',month:'short'})+' · '+TYPES[l.type].label)+'"><i></i></span>'}).join('');
-  }
+  var counts={};m.logs.forEach(function(l){counts[l.type]=(counts[l.type]||0)+1});
+  var mix=m.logs.length?ORDER.filter(function(t){return counts[t]}).map(function(t){return '<span class="mixi">'+chip(t)+'<b>×'+counts[t]+'</b></span>'}).join(''):'<span class="muted small">No sessions yet. The sleigh is waiting at the start.</span>';
   var next=null;for(var i=0;i<MILES.length;i++){if(MILES[i][0]>r.st.pts){next=MILES[i];break}}
   var nextTxt=next?'<b>'+(next[0]-r.st.pts)+'</b> to '+esc(next[1]):'<b>North Pole reached</b>';
   var wk=(r.st.weeks[mondayOf(todayISO())]||[]).length;
+  var from=has(S.shown,r.id)?S.shown[r.id]:0,go=Math.abs(from-pct)>0.05;
+  if(go)S.pending[r.id]=pct;
   return '<article class="card racer" style="--c:'+c.fill+'">'+
     '<div class="rhead">'+avatar(m.color,m.name,44)+
-    '<div class="rname"><b>'+esc(m.name)+(leadId===r.id?'<span class="lead">IN THE LEAD</span>':'')+'</b><span>'+m.logs.length+' bulb'+(m.logs.length===1?'':'s')+' lit'+(mine?' · <button type="button" class="link" data-act="profile">Edit</button>':'')+'</span></div>'+
+    '<div class="rname"><b>'+esc(m.name)+(leadId===r.id?'<span class="lead">IN THE LEAD</span>':'')+'</b><span>'+m.logs.length+' session'+(m.logs.length===1?'':'s')+(mine?' · <button type="button" class="link" data-act="profile">Edit</button>':'')+'</span></div>'+
     '<div class="rpts"><strong>'+r.st.pts+'</strong><span>POINTS</span></div></div>'+
-    '<div class="lane"><div class="rail"><div class="fill" style="width:'+pct+'%"></div>'+ticks+'<div class="rider" style="left:'+pct+'%">'+avatar(m.color,m.name,32)+'</div></div>'+GIFT+'</div>'+
-    '<div class="lights" aria-label="Workout bulbs">'+bulbs+'</div>'+
+    '<div class="lane'+(go?' go':'')+'"'+(go?' style="--from:'+from.toFixed(2)+'%"':'')+'><div class="rail"><div class="fill" style="width:'+pct+'%"></div>'+ticks+'<div class="rider" style="left:'+pct+'%">'+sleigh(m.color)+'</div></div>'+GIFT+'</div>'+
+    '<div class="mix">'+mix+'</div>'+
     '<div class="rfoot"><span>Next stop: '+nextTxt+'</span><span>This week: <b>'+wk+'</b> of '+BONUS_N+'</span></div></article>';
 }
 
@@ -239,7 +259,7 @@ function board(){
   S.members.forEach(function(mem,id){mem.logs.forEach(function(l){feed.push({id:id,mem:mem,l:l})})});
   feed.sort(function(a,b){return a.l.date<b.l.date?1:a.l.date>b.l.date?-1:(a.l.at<b.l.at?1:a.l.at>b.l.at?-1:0)});
   if(feed.length){
-    h+='<section class="sect"><h2>Latest bulbs</h2><div class="card feed">'+feed.slice(0,8).map(function(f){
+    h+='<section class="sect"><h2>Latest sessions</h2><div class="card feed">'+feed.slice(0,8).map(function(f){
       return '<div class="fi">'+avatar(f.mem.color,f.mem.name,34)+'<div class="fi-main"><b>'+esc(f.mem.name)+'</b> '+chip(f.l.type)+'<div>'+esc(rel(f.l.date))+(f.l.note?' · '+esc(f.l.note):'')+'</div></div><span class="fi-pts">+'+TYPES[f.l.type].pts+'</span></div>';
     }).join('')+'</div></section>';
   }
@@ -311,6 +331,9 @@ function render(){
   if(!S.uid)return;
   var html=S.tab==='board'?board():S.tab==='cal'?calendar():plan();
   if(html!==lastHtml){$('#view').innerHTML=html;lastHtml=html}
+  if(S.tab==='board'&&Object.keys(S.pending).length&&!S.settleT){
+    S.settleT=setTimeout(function(){Object.assign(S.shown,S.pending);S.pending={};S.settleT=null;lastHtml='';render()},1700);
+  }
   $$('.nav [data-tab]').forEach(function(b){b.setAttribute('aria-current',b.dataset.tab===S.tab?'page':'false')});
   if(!$('#daySheet').hidden)renderDay();
 }
@@ -352,7 +375,7 @@ function burst(type){
 function setType(t){
   S.logType=t;
   $$('#logTypes input').forEach(function(i){i.checked=i.value===t});
-  $('#logSave').textContent='Light it up · +'+TYPES[t].pts;
+  $('#logSave').textContent='Off you go · +'+TYPES[t].pts;
 }
 function openLog(pre){
   pre=pre||{};
@@ -396,7 +419,7 @@ function setAuthMode(mode){
 }
 function showAuth(mode,msg){
   unsub();
-  S.uid=null;S.email='';S.members=new Map();S.users=new Map();S.logs=[];S.status='connecting';lastHtml='';
+  S.shown={};S.pending={};clearTimeout(S.settleT);S.settleT=null;S.uid=null;S.email='';S.members=new Map();S.users=new Map();S.logs=[];S.status='connecting';lastHtml='';
   $('#view').hidden=true;$('.nav').hidden=true;$('#sync').hidden=true;$('#auth').hidden=false;
   closeSheetsQuiet();setAuthMode(mode||'login');
   if(msg){var e=$('#aErr');e.textContent=msg;e.hidden=false}
@@ -456,7 +479,7 @@ function act(a,t){
       if(S.confirmRm!==id){S.confirmRm=id;renderDay();break}
       S.confirmRm=null;
       deleteDoc(doc(db,'logs',id)).catch(function(x){toast(fbMsg(x))});
-      toast('Bulb removed.');
+      toast('Session removed.');
       renderDay();
       break;
     }
@@ -482,7 +505,7 @@ $('#logForm').addEventListener('submit',function(e){
   var gained=stats({logs:m.logs.concat([entry])}).pts-before;
   closeSheets();burst(type);
   addDoc(collection(db,'logs'),{uid:S.uid,date:date,type:type,note:note,at:entry.at}).catch(function(x){toast(fbMsg(x))});
-  toast('+'+gained+' for '+m.name+(gained>TYPES[type].pts?'. Full stocking bonus!':'. Bulb lit.'));
+  toast('+'+gained+' for '+m.name+(gained>TYPES[type].pts?'. Full stocking bonus!':'. Off you go!'));
 });
 $('#profForm').addEventListener('submit',function(e){
   e.preventDefault();
