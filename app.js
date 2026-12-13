@@ -10,11 +10,13 @@ import { firebaseConfig } from './firebase-config.js';
 /* ---------- config ---------- */
 var TYPES={
   hard:{label:'Hard',code:'HARD',pts:10,blurb:'Intervals and tests, at or faster than 2k pace.'},
+  scull:{label:'Scull',code:'SCULL',pts:3,blurb:'On the water in a single scull, steady or easy.'},
   ut1:{label:'UT1',code:'UT1',pts:6,blurb:'Steady and strong, rate 20 to 24.'},
   str:{label:'Strength',code:'STR',pts:4,blurb:'Weights, circuits and core.'},
   ut2:{label:'UT2',code:'UT2',pts:3,blurb:'Long and easy. You can chat.'}
 };
-var ORDER=['hard','ut1','str','ut2'];
+var ORDER=['hard','scull','ut1','str','ut2'];
+var MINUTE_TYPES=['ut2','scull'];
 var COLORS={
   berry:{fill:'#C0273B',ink:'#FFFFFF',name:'Cranberry'},
   pine:{fill:'#1E6A52',ink:'#FFFFFF',name:'Pine'},
@@ -64,6 +66,14 @@ var IDEAS={
     ['Steady 10k','Rate 18 to 20. Record the time and compare it later in the winter.'],
     ['Podcast piece, 75 min','Rate 18 to 20 with something good in your ears.']
   ],
+  scull:[
+    ['Steady paddle, 60 min','Rate 18 to 20 on calm water. Quiet recovery, level blades, same effort all the way.'],
+    ['Technique session','Pause drills, square-blade rowing and half-slide work in a calm stretch. Keep it relaxed and tidy.'],
+    ['5 × 3 min firm pressure','Rate 22 to 24 for each piece, easy paddling in between. Keep the boat balanced.'],
+    ['Distance row, 10 to 14 km','Steady all the way. Note your time and the wind so you can compare later.'],
+    ['Starts and short bursts','Ten racing starts with an easy paddle back each time. Only in a safe, clear stretch of water.'],
+    ['Balance and steering','Turns, stopping, steering around obstacles and one-handed paddling, then a few easy minutes to finish.']
+  ],
   str:[
     ['Leg and core circuit','3 rounds: squats ×10, Romanian deadlifts ×10, plank 45 sec, rest 90 sec.'],
     ['Pull day','Pull-ups or lat pulldown, bent-over row, face pulls, hanging knee raises.'],
@@ -91,6 +101,14 @@ function rel(s){
   if(s===addDays(todayISO(),-1))return 'Yesterday';
   return fmt(s,{weekday:'short',day:'numeric',month:'short'});
 }
+function fmtMin(n){n=Math.round(n);if(n<60)return n+' min';var h=Math.floor(n/60),m=n%60;return h+'h'+(m?' '+pad(m)+'m':'')}
+function logPts(l){return (l.mins&&MINUTE_TYPES.indexOf(l.type)>=0)?Math.max(1,Math.round(l.mins/20)):TYPES[l.type].pts}
+function ptsText(t){return MINUTE_TYPES.indexOf(t)>=0?'1 pt per 20 min':'+'+TYPES[t].pts+' pts'}
+function parseMins(title,t){
+  if(MINUTE_TYPES.indexOf(t)<0)return 0;
+  var m=title.match(/^(\d+) × (\d+) min steady/);if(m)return Number(m[1])*Number(m[2]);
+  m=title.match(/(\d+) min( steady)?$/);return m?Number(m[1]):0;
+}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function tv(t){return '--tc:var(--t-'+t+');--tc-ink:var(--t-'+t+'-ink)'}
 function chip(t){return '<span class="chip" style="'+tv(t)+'">'+TYPES[t].code+'</span>'}
@@ -116,7 +134,7 @@ var S={uid:null,email:'',invite:'',users:new Map(),logs:[],members:new Map(),use
 function cmpLog(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.at<b.at?-1:a.at>b.at?1:0)}
 function cleanLog(d){
   if(!d||typeof d.id!=='string'||typeof d.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||!has(TYPES,d.type))return null;
-  return {id:d.id.slice(0,60),date:d.date,type:d.type,note:typeof d.note==='string'?d.note.slice(0,140):'',at:typeof d.at==='string'?d.at:''};
+  return {id:d.id.slice(0,60),date:d.date,type:d.type,note:typeof d.note==='string'?d.note.slice(0,140):'',at:typeof d.at==='string'?d.at:'',mins:(typeof d.mins==='number'&&d.mins>=1&&d.mins<=600&&has({ut2:1,scull:1},d.type))?Math.round(d.mins):0};
 }
 function cleanUser(id,d){
   d=d||{};
@@ -125,7 +143,7 @@ function cleanUser(id,d){
 }
 function stats(m){
   var weeks={},pts=0,bonus=0;
-  m.logs.forEach(function(l){pts+=TYPES[l.type].pts;var w=mondayOf(l.date);(weeks[w]=weeks[w]||[]).push(l)});
+  m.logs.forEach(function(l){pts+=logPts(l);var w=mondayOf(l.date);(weeks[w]=weeks[w]||[]).push(l)});
   Object.keys(weeks).forEach(function(w){if(weeks[w].length>=BONUS_N)bonus+=BONUS_PTS});
   return {pts:pts+bonus,bonus:bonus,weeks:weeks};
 }
@@ -156,14 +174,19 @@ function subscribe(){
     if(e&&e.code==='permission-denied'){doSignOut('You are not on the team yet. Join with the team code.')}
     else{S.status='slow';render()}
   }
-  S.unsubs.push(onSnapshot(collection(db,'users'),function(snap){
+  S.unsubs.push(onSnapshot(collection(db,'users'),{includeMetadataChanges:true},function(snap){
     var m=new Map();snap.forEach(function(d){m.set(d.id,cleanUser(d.id,d.data()))});
     S.users=m;S.usersReady=true;cu=!!snap.metadata.fromCache;S.cache=cu||cl;rebuild();
   },onErr));
-  S.unsubs.push(onSnapshot(collection(db,'logs'),function(snap){
+  S.unsubs.push(onSnapshot(collection(db,'logs'),{includeMetadataChanges:true},function(snap){
     S.logs=snap.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});
     S.logsReady=true;cl=!!snap.metadata.fromCache;S.cache=cu||cl;rebuild();
   },onErr));
+}
+function saveMsg(e){
+  var c=(e&&e.code)||'';
+  if(c==='permission-denied')return 'Firebase refused that. The security rules may need updating. See SETUP.md.';
+  return fbMsg(e);
 }
 function fbMsg(e){
   var c=(e&&e.code)||'';
@@ -181,23 +204,40 @@ function fbMsg(e){
 /* ---------- views ---------- */
 function note(t){return '<div class="note">'+esc(t)+'</div>'}
 
-function weekCard(m){
-  var today=todayISO(),mon=mondayOf(today),logs=stats(m).weeks[mon]||[];
-  var slots='';
-  var n=Math.max(BONUS_N,logs.length);
-  for(var i=0;i<n;i++){
-    slots+=logs[i]?'<span class="slot" style="'+tv(logs[i].type)+'" title="'+esc(TYPES[logs[i].type].label)+'">'+TYPES[logs[i].type].code+'</span>':'<span class="slot empty" aria-hidden="true">'+(i+1)+'</span>';
+var STK_POS=[[46,48],[72,60],[48,82],[74,100],[46,116],[70,142],[96,158],[118,160]];
+function stockingSvg(logs,full){
+  var g='';
+  if(full){
+    g+='<path d="M12 44l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#E3A112"/><path d="M128 20l2.4 5.6 5.6 2.4-5.6 2.4-2.4 5.6-2.4-5.6-5.6-2.4 5.6-2.4z" fill="#E3A112"/><path d="M134 92l2 4.6 4.6 2-4.6 2-2 4.6-2-4.6-4.6-2 4.6-2z" fill="#E3A112"/>';
   }
-  var msg;
-  if(!logs.length)msg='Nothing logged yet. Two ergs is the minimum, three is the plan.';
-  else if(logs.length<BONUS_N)msg=(BONUS_N-logs.length)+' more for the +'+BONUS_PTS+' full stocking bonus.';
-  else msg='Full stocking! +'+BONUS_PTS+' bonus earned this week.';
-  return '<section class="card week"><div class="week-top"><div><h2>Your week</h2><p class="muted small">'+fmt(mon,{day:'numeric',month:'short'})+' to '+fmt(addDays(mon,6),{day:'numeric',month:'short'})+'</p></div></div>'+
-    '<div class="slots" role="img" aria-label="'+logs.length+' of '+BONUS_N+' sessions this week">'+slots+'</div>'+
-    '<p><b>'+logs.length+' of '+BONUS_N+'.</b> '+esc(msg)+'</p>'+
+  var body='<path d="M22 24H94V122Q94 138 110 143Q140 150 140 163Q140 178 122 178H64Q22 178 22 140Z" style="fill:var(--soft);stroke:var(--btn)" stroke-width="3.5" stroke-linejoin="round"/>'+
+    '<rect x="14" y="8" width="88" height="26" rx="13" style="fill:var(--card);stroke:var(--btn)" stroke-width="3.5"/>'+
+    '<path d="M30 21H86" style="stroke:var(--btn)" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9" opacity=".55"/>';
+  var dots='';
+  for(var k=0;k<BONUS_N;k++){
+    if(k>=logs.length)dots+='<circle cx="'+STK_POS[k][0]+'" cy="'+STK_POS[k][1]+'" r="10" fill="none" style="stroke:var(--muted)" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>';
+  }
+  logs.slice(0,STK_POS.length).forEach(function(l,k){
+    var x=STK_POS[k][0],y=STK_POS[k][1],r=Math.max(6,Math.min(13,5+0.8*logPts(l)));
+    dots+='<circle cx="'+x+'" cy="'+y+'" r="'+r.toFixed(1)+'" style="fill:var(--t-'+l.type+')"/><circle cx="'+(x-r*0.32).toFixed(1)+'" cy="'+(y-r*0.34).toFixed(1)+'" r="'+(r*0.27).toFixed(1)+'" fill="#fff" opacity=".5"/>';
+  });
+  return '<svg viewBox="0 0 150 190" aria-hidden="true">'+g+body+dots+'</svg>';
+}
+function weekCard(m){
+  var today=todayISO(),mon=mondayOf(today),logs=(stats(m).weeks[mon]||[]).slice().sort(cmpLog);
+  var n=logs.length,full=n>=BONUS_N,left=BONUS_N-n;
+  var base=logs.reduce(function(a,l){return a+logPts(l)},0);
+  var msg=full?'Stocking full! You earned the extra '+BONUS_PTS+' bonus points this week.':'Log '+left+' more session'+(left===1?'':'s')+' this week to fill your stocking and earn '+BONUS_PTS+' extra bonus points.';
+  var ptsLine=full?'<b>'+base+'</b> from sessions <span class="plus">+ '+BONUS_PTS+' bonus</span> = <b>'+(base+BONUS_PTS)+'</b> points this week':'<b>'+base+'</b> point'+(base===1?'':'s')+' from sessions so far this week';
+  var label=n+' of '+BONUS_N+' sessions this week'+(full?', stocking full, '+BONUS_PTS+' bonus points earned':'');
+  return '<section class="card week"><div class="week-top"><div><h2>Your stocking</h2><p class="muted small">'+fmt(mon,{day:'numeric',month:'short'})+' to '+fmt(addDays(mon,6),{day:'numeric',month:'short'})+'</p></div></div>'+
+    '<div class="stk-row"><div class="stk'+(full?' full':'')+'" role="img" aria-label="'+esc(label)+'">'+stockingSvg(logs,full)+'</div>'+
+    '<div class="stk-info"><div class="stk-count"><strong>'+n+'</strong><span>'+(full?(n===1?' session':' sessions'):' of '+BONUS_N+' sessions')+'</span></div>'+
+    '<div class="bonus'+(full?' on':'')+'"><b>+'+BONUS_PTS+' BONUS POINTS</b><span>'+esc(msg)+'</span></div>'+
+    '<p class="small stk-pts">'+ptsLine+'</p>'+
+    '<p class="small muted">Each dot is a session, and bigger dots score more. One bonus a week, Monday to Sunday.</p></div></div>'+
     '<button type="button" class="btn primary" data-act="log">Log a workout</button></section>';
 }
-
 function sleigh(ck){
   var c=COLORS[has(COLORS,ck)?ck:'berry'],tun=ck==='pine'?'#C0273B':'#2A7D5B',col=c.fill;
   return '<svg class="sleigh" width="62" height="47" viewBox="0 -4 66 50" aria-hidden="true">'+
@@ -224,8 +264,8 @@ function racer(r,max,leadId){
   var m=r.m,c=COLORS[m.color],pct=Math.max(0,Math.min(100,r.st.pts/max*100));
   var mine=r.id===S.uid;
   var ticks=MILES.filter(function(x){return x[0]<max}).map(function(x){return '<i class="tick" style="left:'+(x[0]/max*100)+'%"></i>'}).join('');
-  var counts={};m.logs.forEach(function(l){counts[l.type]=(counts[l.type]||0)+1});
-  var mix=m.logs.length?ORDER.filter(function(t){return counts[t]}).map(function(t){return '<span class="mixi">'+chip(t)+'<b>×'+counts[t]+'</b></span>'}).join(''):'<span class="muted small">No sessions yet. The sleigh is waiting at the start.</span>';
+  var counts={},mt={};m.logs.forEach(function(l){counts[l.type]=(counts[l.type]||0)+1;if(l.mins)mt[l.type]=(mt[l.type]||0)+l.mins});
+  var mix=m.logs.length?ORDER.filter(function(t){return counts[t]}).map(function(t){return '<span class="mixi">'+chip(t)+'<b>×'+counts[t]+'</b>'+(mt[t]?'<span>'+fmtMin(mt[t])+'</span>':'')+'</span>'}).join(''):'<span class="muted small">No sessions yet. The sleigh is waiting at the start.</span>';
   var next=null;for(var i=0;i<MILES.length;i++){if(MILES[i][0]>r.st.pts){next=MILES[i];break}}
   var nextTxt=next?'<b>'+(next[0]-r.st.pts)+'</b> to '+esc(next[1]):'<b>North Pole reached</b>';
   var wk=(r.st.weeks[mondayOf(todayISO())]||[]).length;
@@ -242,7 +282,7 @@ function racer(r,max,leadId){
 
 function board(){
   var h='',m=me(),list=sorted();
-  if(S.status==='slow')h+=note("Can't reach the server right now. Retrying every few seconds.");
+  if(S.status==='slow')h+=note("Can't reach Firebase right now. You are seeing the copy saved on this phone, and it will catch up when the connection is back.");
   if(m)h+=weekCard(m);
   h+='<section class="sect"><h2>The race to the North Pole</h2>';
   if(!list.length){
@@ -260,7 +300,7 @@ function board(){
   feed.sort(function(a,b){return a.l.date<b.l.date?1:a.l.date>b.l.date?-1:(a.l.at<b.l.at?1:a.l.at>b.l.at?-1:0)});
   if(feed.length){
     h+='<section class="sect"><h2>Latest sessions</h2><div class="card feed">'+feed.slice(0,8).map(function(f){
-      return '<div class="fi">'+avatar(f.mem.color,f.mem.name,34)+'<div class="fi-main"><b>'+esc(f.mem.name)+'</b> '+chip(f.l.type)+'<div>'+esc(rel(f.l.date))+(f.l.note?' · '+esc(f.l.note):'')+'</div></div><span class="fi-pts">+'+TYPES[f.l.type].pts+'</span></div>';
+      return '<div class="fi">'+avatar(f.mem.color,f.mem.name,34)+'<div class="fi-main"><b>'+esc(f.mem.name)+'</b> '+chip(f.l.type)+'<div>'+esc(rel(f.l.date))+(f.l.mins?' · '+fmtMin(f.l.mins):'')+(f.l.note?' · '+esc(f.l.note):'')+'</div></div><span class="fi-pts">+'+logPts(f.l)+'</span></div>';
     }).join('')+'</div></section>';
   }
   h+='<section class="card sect"><h3>Room for more elves</h3><p class="small muted">To add a friend, send them this page\'s web address and the team code. They tap <b>New here? Join the team</b>, sign up with their email, pick a name and colour, and they are on the track.</p><div class="row"><code class="code">'+esc(S.invite)+'</code><button type="button" class="pill" data-act="copycode">Copy code</button></div></section>';
@@ -296,18 +336,19 @@ function plan(){
   var wk=Math.round((parseISO(mon)-parseISO(PLAN_ANCHOR))/(7*864e5)),idx=((wk%MENUS.length)+MENUS.length)%MENUS.length;
   var h='<section class="sect"><h2>This week\'s menu</h2><p class="muted">Week of '+fmt(mon,{weekday:'short',day:'numeric',month:'short'})+'. Two ergs is the minimum. Three plus a bit of strength is a full stocking.</p>';
   MENUS[idx].forEach(function(s){
-    h+='<article class="card sess"><div class="sess-top">'+chip(s[0])+'<span class="fi-pts">+'+TYPES[s[0]].pts+' pts</span></div><h3>'+esc(s[1])+'</h3><p class="muted">'+esc(s[2])+'</p><div><button type="button" class="btn ghost" data-act="log" data-type="'+s[0]+'" data-note="'+esc(s[1])+'">Log this one</button></div></article>';
+    h+='<article class="card sess"><div class="sess-top">'+chip(s[0])+'<span class="fi-pts">'+ptsText(s[0])+'</span></div><h3>'+esc(s[1])+'</h3><p class="muted">'+esc(s[2])+'</p><div><button type="button" class="btn ghost" data-act="log" data-type="'+s[0]+'" data-note="'+esc(s[1])+'" data-mins="'+parseMins(s[1],s[0])+'">Log this one</button></div></article>';
   });
-  h+='<article class="card sess"><div class="sess-top">'+chip('str')+'<span class="fi-pts">+'+TYPES.str.pts+' pts</span></div><h3>Strength, 30 to 40 min</h3><p class="muted">A squat or deadlift pattern, rows, a pull, and some core. Any day that is not your hard erg.</p><div><button type="button" class="btn ghost" data-act="log" data-type="str" data-note="Strength">Log this one</button></div></article></section>';
+  h+='<article class="card sess"><div class="sess-top">'+chip('str')+'<span class="fi-pts">+'+TYPES.str.pts+' pts</span></div><h3>Strength, 30 to 40 min</h3><p class="muted">A squat or deadlift pattern, rows, a pull, and some core. Any day that is not your hard erg.</p><div><button type="button" class="btn ghost" data-act="log" data-type="str" data-note="Strength">Log this one</button></div></article>';
+  h+='<article class="card sess"><div class="sess-top">'+chip('scull')+'<span class="fi-pts">'+ptsText('scull')+'</span></div><h3>Single scull outing</h3><p class="muted">Any time you get out on the water. Check the water temperature and conditions first, wear warm layers, follow your club\'s winter rules and tell someone where you are going.</p><div><button type="button" class="btn ghost" data-act="log" data-type="scull" data-note="Single scull outing">Log this one</button></div></article></section>';
   h+='<section class="sect"><h2>Idea bank</h2><p class="muted">Swap any of these in for the menu above. Tap Log once you have done one.</p>';
   ORDER.forEach(function(t){
     h+='<details class="card ideas"><summary><span>'+chip(t)+' <span class="muted small">'+IDEAS[t].length+' ideas</span></span></summary><div class="list">'+
-      IDEAS[t].map(function(x){return '<div class="fi"><div class="fi-main"><b>'+esc(x[0])+'</b><div>'+esc(x[1])+'</div></div><button type="button" class="pill" data-act="log" data-type="'+t+'" data-note="'+esc(x[0])+'">Log</button></div>'}).join('')+'</div></details>';
+      IDEAS[t].map(function(x){return '<div class="fi"><div class="fi-main"><b>'+esc(x[0])+'</b><div>'+esc(x[1])+'</div></div><button type="button" class="pill" data-act="log" data-type="'+t+'" data-note="'+esc(x[0])+'" data-mins="'+parseMins(x[0],t)+'">Log</button></div>'}).join('')+'</div></details>';
   });
   h+='</section>';
   h+='<section class="card sect pace"><h2>Pace guide</h2><p><b>UT2</b> is about your 2k split plus 18 to 22 seconds. You could hold a conversation.</p><p><b>UT1</b> is about your 2k split plus 10 to 14 seconds. Breathing is steady and you are working.</p><p><b>Hard</b> is at or faster than 2k pace, with full rests between pieces.</p><p class="small muted">Rules of thumb only. Go by feel and heart rate if you have one.</p></section>';
-  h+='<section class="card sect"><h2>How points work</h2>'+ORDER.map(function(t){return '<div class="prow"><span class="lbl">'+chip(t)+'</span><span class="bar"><i style="width:'+(TYPES[t].pts/10*100)+'%;'+tv(t)+'"></i></span><span class="v">'+TYPES[t].pts+'</span></div>'}).join('')+
-    '<p class="small muted">Full stocking: log '+BONUS_N+' sessions in one week, Monday to Sunday, for +'+BONUS_PTS+'. Any mix counts.</p></section>';
+  h+='<section class="card sect"><h2>How points work</h2>'+ORDER.map(function(t){return '<div class="prow"><span class="lbl">'+chip(t)+'</span><span class="bar"><i style="width:'+(TYPES[t].pts/10*100)+'%;'+tv(t)+'"></i></span><span class="v">'+(MINUTE_TYPES.indexOf(t)>=0?'1 per 20 min':TYPES[t].pts)+'</span></div>'}).join('')+
+    '<p class="small muted">Full stocking: log '+BONUS_N+' sessions in one week, Monday to Sunday, and you earn an extra +'+BONUS_PTS+' bonus points on top of what the sessions score. Any mix counts. UT2 and Scull sessions score 1 point for every 20 minutes you log, rounded to the nearest, with a minimum of 1. With no minutes logged they count as 60 minutes, which is 3 points.</p></section>';
   return h;
 }
 
@@ -345,7 +386,7 @@ function renderDay(){
   items.sort(function(a,b){return ORDER.indexOf(a.l.type)-ORDER.indexOf(b.l.type)});
   var h=items.length?'<div class="feed">'+items.map(function(it){
     var mine=it.id===S.uid,sure=S.confirmRm===it.l.id;
-    return '<div class="fi">'+avatar(it.mem.color,it.mem.name,34)+'<div class="fi-main"><b>'+esc(it.mem.name)+'</b> '+chip(it.l.type)+(it.l.note?'<div>'+esc(it.l.note)+'</div>':'')+(mine?'<div><button type="button" class="rm'+(sure?' sure':'')+'" data-act="rm" data-id="'+esc(it.l.id)+'">'+(sure?'Tap again to remove':'Remove')+'</button></div>':'')+'</div><span class="fi-pts">+'+TYPES[it.l.type].pts+'</span></div>';
+    return '<div class="fi">'+avatar(it.mem.color,it.mem.name,34)+'<div class="fi-main"><b>'+esc(it.mem.name)+'</b> '+chip(it.l.type)+((it.l.mins||it.l.note)?'<div>'+esc([it.l.mins?fmtMin(it.l.mins):'',it.l.note].filter(Boolean).join(' · '))+'</div>':'')+(mine?'<div><button type="button" class="rm'+(sure?' sure':'')+'" data-act="rm" data-id="'+esc(it.l.id)+'">'+(sure?'Tap again to remove':'Remove')+'</button></div>':'')+'</div><span class="fi-pts">+'+logPts(it.l)+'</span></div>';
   }).join('')+'</div>':'<p class="muted">'+(d>todayISO()?'Nothing here yet. This day has not happened.':'No sessions logged on this day.')+'</p>';
   $('#dayBody').innerHTML=h;
   $('#dayLog').hidden=!(d<=todayISO());
@@ -372,10 +413,17 @@ function burst(type){
   }
   b.innerHTML=h;setTimeout(function(){b.innerHTML=''},1000);
 }
+function curPts(){
+  var t=S.logType,raw=$('#logMin').value.trim(),n=Number(raw);
+  if(MINUTE_TYPES.indexOf(t)>=0&&raw!==''&&isFinite(n)&&n>=1&&n<=600&&Math.floor(n)===n)return Math.max(1,Math.round(n/20));
+  return TYPES[t].pts;
+}
+function updateSaveLabel(){$('#logSave').textContent='Off you go · +'+curPts()}
 function setType(t){
   S.logType=t;
   $$('#logTypes input').forEach(function(i){i.checked=i.value===t});
-  $('#logSave').textContent='Off you go · +'+TYPES[t].pts;
+  var mf=$('#minField');mf.hidden=MINUTE_TYPES.indexOf(t)<0;if(mf.hidden)$('#logMin').value='';
+  updateSaveLabel();
 }
 function openLog(pre){
   pre=pre||{};
@@ -384,6 +432,8 @@ function openLog(pre){
   $('#logDate').max=todayISO();
   $('#logDate').value=pre.date&&pre.date<=todayISO()?pre.date:todayISO();
   $('#logNote').value=pre.note||'';
+  $('#logMin').value=(MINUTE_TYPES.indexOf(S.logType)>=0&&pre.mins)?pre.mins:'';
+  updateSaveLabel();
   closeSheetsQuiet();show('#logSheet');
 }
 function drawSw(sel,nameSel){
@@ -440,7 +490,7 @@ function doSignOut(msg){
 function act(a,t){
   switch(a){
     case 'tab':S.tab=t.dataset.tab;lastHtml='';render();window.scrollTo(0,0);break;
-    case 'log':openLog({type:t.dataset.type,note:t.dataset.note});break;
+    case 'log':openLog({type:t.dataset.type,note:t.dataset.note,mins:Number(t.dataset.mins)||0});break;
     case 'log-day':openLog({date:S.dayDate});break;
     case 'profile':openProfile();break;
     case 'close':closeSheets();break;
@@ -478,7 +528,7 @@ function act(a,t){
       var id=t.dataset.id;
       if(S.confirmRm!==id){S.confirmRm=id;renderDay();break}
       S.confirmRm=null;
-      deleteDoc(doc(db,'logs',id)).catch(function(x){toast(fbMsg(x))});
+      deleteDoc(doc(db,'logs',id)).catch(function(x){toast(saveMsg(x))});
       toast('Session removed.');
       renderDay();
       break;
@@ -493,6 +543,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&$$('.scrim').some(function(s){return !s.hidden}))closeSheets()});
 $('#profName').addEventListener('input',redrawSwatches);
 $('#aName').addEventListener('input',redrawSwatches);
+$('#logMin').addEventListener('input',updateSaveLabel);
 $('#logTypes').addEventListener('change',function(e){if(e.target.name==='ltype')setType(e.target.value)});
 
 $('#logForm').addEventListener('submit',function(e){
@@ -500,12 +551,17 @@ $('#logForm').addEventListener('submit',function(e){
   var m=me();if(!m)return;
   var date=$('#logDate').value,type=S.logType,note=$('#logNote').value.trim().slice(0,120);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>todayISO()){toast('Pick today or an earlier day.');return}
+  var mins=0,raw=$('#logMin').value.trim();
+  if(MINUTE_TYPES.indexOf(type)>=0&&raw!==''){
+    mins=Number(raw);
+    if(!isFinite(mins)||mins<1||mins>600||Math.floor(mins)!==mins){toast('Minutes should be a whole number from 1 to 600.');$('#logMin').focus();return}
+  }
   var before=stats(m).pts;
-  var entry={id:'tmp',date:date,type:type,note:note,at:new Date().toISOString()};
+  var entry={id:'tmp',date:date,type:type,note:note,at:new Date().toISOString(),mins:mins};
   var gained=stats({logs:m.logs.concat([entry])}).pts-before;
   closeSheets();burst(type);
-  addDoc(collection(db,'logs'),{uid:S.uid,date:date,type:type,note:note,at:entry.at}).catch(function(x){toast(fbMsg(x))});
-  toast('+'+gained+' for '+m.name+(gained>TYPES[type].pts?'. Full stocking bonus!':'. Off you go!'));
+  addDoc(collection(db,'logs'),Object.assign({uid:S.uid,date:date,type:type,note:note,at:entry.at},mins?{mins:mins}:{})).catch(function(x){toast(saveMsg(x))});
+  toast('+'+gained+' for '+m.name+(gained>logPts(entry)?'. Full stocking! +'+BONUS_PTS+' bonus points.':'. Off you go!'));
 });
 $('#profForm').addEventListener('submit',function(e){
   e.preventDefault();
@@ -514,7 +570,7 @@ $('#profForm').addEventListener('submit',function(e){
   if(!name){toast('Add a name first.');$('#profName').focus();return}
   var color=S.pickColor;
   closeSheets();
-  updateDoc(doc(db,'users',S.uid),{name:name,color:color}).catch(function(x){toast(fbMsg(x))});
+  updateDoc(doc(db,'users',S.uid),{name:name,color:color}).catch(function(x){toast(saveMsg(x))});
   toast('Saved.');
 });
 $('#pwBtn').addEventListener('click',function(){
@@ -553,7 +609,7 @@ $('#authForm').addEventListener('submit',function(e){
 /* ---------- init ---------- */
 (function(){
   $('#logTypes').innerHTML=ORDER.map(function(t){
-    return '<label class="tp"><input type="radio" name="ltype" value="'+t+'"><span><b>'+TYPES[t].label+' <span class="chip" style="'+tv(t)+'">+'+TYPES[t].pts+'</span></b><small>'+TYPES[t].blurb+'</small></span></label>';
+    return '<label class="tp"><input type="radio" name="ltype" value="'+t+'"><span><b>'+TYPES[t].label+' <span class="chip" style="'+tv(t)+'">'+(MINUTE_TYPES.indexOf(t)>=0?'1 per 20 min':'+'+TYPES[t].pts)+'</span></b><small>'+TYPES[t].blurb+'</small></span></label>';
   }).join('');
   var sn='';
   for(var i=0;i<22;i++){
