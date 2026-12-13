@@ -62,9 +62,10 @@
 </nav>
 
 <div class="scrim" id="logSheet" hidden>
-  <form class="sheet" id="logForm" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+  <form class="sheet" id="logForm" novalidate role="dialog" aria-modal="true" aria-labelledby="logTitle">
     <div class="sheet-head"><h2 id="logTitle">Log a workout</h2><button type="button" class="x" data-act="close" aria-label="Close">&times;</button></div>
     <fieldset><legend class="sr">Workout type</legend><div class="types" id="logTypes"></div></fieldset>
+    <div class="field" id="minField" hidden><label for="logMin">Minutes (optional)</label><input id="logMin" type="number" inputmode="numeric" min="1" max="600" step="1" placeholder="60"><small class="muted">1 point per 20 minutes, rounded. Leave blank to count 60 minutes (3 points).</small></div>
     <div class="field">
       <label for="logDate">Day</label>
       <div class="row">
